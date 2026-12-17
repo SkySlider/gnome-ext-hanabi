@@ -582,6 +582,7 @@ const PauseOnMprisPlayingModule = GObject.registerClass(
         private conditions: { pauseOnMprisPlaying: boolean };
         private dbus: DBusWrapper;
         private mediaPlayers: Record<string, MediaPlayerEntry>;
+        private nameOwnerChangedId: number | null;
 
         constructor(settings: Gio.Settings) {
             super(settings, 'mpris');
@@ -590,16 +591,33 @@ const PauseOnMprisPlayingModule = GObject.registerClass(
                 pauseOnMprisPlaying: this.settings.get_boolean('pause-on-mpris-playing'),
             };
             this.settings.connect('changed::pause-on-mpris-playing', () => {
+                const wasEnabled = this.conditions.pauseOnMprisPlaying;
                 this.conditions.pauseOnMprisPlaying =
                     this.settings.get_boolean('pause-on-mpris-playing');
+                if (this.conditions.pauseOnMprisPlaying !== wasEnabled) {
+                    if (this.conditions.pauseOnMprisPlaying)
+                        this.subscribe();
+                    else
+                        this.unsubscribe();
+                }
                 this.update();
             });
 
             this.dbus = new DBusWrapper();
             this.mediaPlayers = {};
+            this.nameOwnerChangedId = null;
         }
 
         override enable(): void {
+            if (!this.conditions.pauseOnMprisPlaying) {
+                this.update();
+                return;
+            }
+            this.subscribe();
+            this.update();
+        }
+
+        private subscribe(): void {
             const mprisNames = this.queryMprisNames();
             mprisNames.forEach(mprisName => {
                 this.logger.debug('Media Player found:', mprisName);
@@ -614,8 +632,7 @@ const PauseOnMprisPlayingModule = GObject.registerClass(
             });
             this.logger.debug(this.stringifyMediaPlayers());
 
-
-            this.dbus.proxy.connectSignal(
+            this.nameOwnerChangedId = this.dbus.proxy.connectSignal(
                 'NameOwnerChanged',
                 (
                     _proxy: Gio.DBusProxy,
@@ -645,8 +662,6 @@ const PauseOnMprisPlayingModule = GObject.registerClass(
                     this.update();
                 }
             );
-
-            this.update();
         }
 
         private queryMprisNames(): string[] {
@@ -697,6 +712,14 @@ const PauseOnMprisPlayingModule = GObject.registerClass(
         }
 
         override disable(): void {
+            this.unsubscribe();
+        }
+
+        private unsubscribe(): void {
+            if (this.nameOwnerChangedId !== null) {
+                this.dbus.proxy.disconnectSignal(this.nameOwnerChangedId);
+                this.nameOwnerChangedId = null;
+            }
             Object.values(this.mediaPlayers).forEach(({mpris, mprisPropertiesChangedId}) =>
                 mpris.proxy.disconnect(mprisPropertiesChangedId)
             );

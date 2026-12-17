@@ -1,9 +1,13 @@
 > [!TIP]
-> **Two things are fixed here on GNOME 51:**
+> **Three things are fixed here on GNOME 51:**
 >
 > - **It crashed on startup.** Shell 51 removed `Shell.GLSLEffect`, which Hanabi used.
-> - **The video sometimes froze instead of looping.** At the end of the clip it rewinded
+> - **The video sometimes froze instead of looping.** At the end of the clip it rewound
 >   but didn't always start playing again.
+> - **Opening Amberol or Gapless could freeze the whole desktop for a few seconds.** The
+>   wallpaper extension was asking music players for their status in a way that made
+>   GNOME Shell wait, even when "Pause on Media Player Playing" was off. It now only
+>   checks when you turn that option on.
 >
 > ```bash
 > git clone https://github.com/SkySlider/gnome-ext-hanabi
